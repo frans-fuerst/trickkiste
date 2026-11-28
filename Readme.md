@@ -75,7 +75,9 @@ description (some even have a doctest!):
 * `tool_frame`, `FramedApp`: a tool's frame - a `Header` with the clock and a
   feedback button at its right end, the `StatusBar`; the app places the
   button, opens `FeedbackScreen` with its `FEEDBACK_WAYS` and copies a
-  right-clicked link (`HEADER_CSS`, `FEEDBACK_CSS`)
+  right-clicked link (`HEADER_CSS`, `FEEDBACK_CSS`);
+  Ctrl-Z suspends it, also under `uv run` / `uvx` (the whole process group
+  gets SIGTSTP, `fg` resumes it)
 * `package_version`: `v<version>` when installed, else `local checkout`
 
 ### std_suppress

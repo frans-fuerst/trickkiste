@@ -2,13 +2,16 @@
 
 import asyncio
 import logging
+import os
+import signal
 import subprocess
 from collections.abc import Iterator
 from typing import Any
 
 import pytest
 from textual.app import App, ComposeResult
-from textual.widgets import Label
+from textual.drivers.headless_driver import HeadlessDriver
+from textual.widgets import Input, Label
 
 from trickkiste import tui_widgets
 from trickkiste.base_tui_app import TuiBaseApp
@@ -179,6 +182,38 @@ def test_framed_app() -> None:
     assert tool.strip() == "│ tool v1"
     assert "1. Mail" in text
     assert "a@b" in text
+
+
+class InputFrameApp(FrameApp):
+    """A frame with a focused `Input`, which must not swallow Ctrl-Z"""
+
+    def compose(self) -> ComposeResult:
+        """The frame, then the `Input`"""
+        yield from super().compose()
+        yield Input()
+
+
+def test_framed_app_suspends_process_group(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Ctrl-Z stops the process group (and so `uv`), not just Python"""
+    killpg: list[tuple[int, int]] = []
+    kill: list[tuple[int, int]] = []
+    monkeypatch.setattr(os, "killpg", lambda *a: killpg.append(a))
+    monkeypatch.setattr(os, "kill", lambda *a: kill.append(a))
+    monkeypatch.setattr(HeadlessDriver, "can_suspend", True, raising=False)
+
+    async def scenario() -> None:
+        app = InputFrameApp()
+        async with app.run_test(size=(60, 10)) as pilot:
+            app.query_one(Input).focus()
+            await pilot.pause()
+            await pilot.press("ctrl+z")
+            await pilot.pause()
+
+    asyncio.run(scenario())
+    assert killpg == [(0, signal.SIGTSTP)]
+    assert kill == []
 
 
 @pytest.fixture
