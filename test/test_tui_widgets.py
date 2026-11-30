@@ -5,7 +5,7 @@ import logging
 import os
 import signal
 import subprocess
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import Any
 
 import pytest
@@ -196,12 +196,25 @@ class InputFrameApp(FrameApp):
 def test_framed_app_suspends_process_group(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Ctrl-Z stops the process group (and so `uv`), not just Python"""
-    killpg: list[tuple[int, int]] = []
-    kill: list[tuple[int, int]] = []
-    monkeypatch.setattr(os, "killpg", lambda *a: killpg.append(a))
-    monkeypatch.setattr(os, "kill", lambda *a: kill.append(a))
+    """Ctrl-Z restores the terminal, then stops the process group (and so
+    `uv`), not just Python, and resumes afterwards
+    """
+    calls: list[object] = []
+    monkeypatch.setattr(os, "killpg", lambda *a: calls.append(("killpg", a)))
+    monkeypatch.setattr(os, "kill", lambda *a: calls.append(("kill", a)))
     monkeypatch.setattr(HeadlessDriver, "can_suspend", True, raising=False)
+
+    def recorded(name: str) -> Callable[[HeadlessDriver], None]:
+        original = getattr(HeadlessDriver, name)
+
+        def method(self: HeadlessDriver) -> None:
+            calls.append(name)
+            original(self)
+
+        return method
+
+    for name in ("suspend_application_mode", "resume_application_mode"):
+        monkeypatch.setattr(HeadlessDriver, name, recorded(name))
 
     async def scenario() -> None:
         app = InputFrameApp()
@@ -212,8 +225,11 @@ def test_framed_app_suspends_process_group(
             await pilot.pause()
 
     asyncio.run(scenario())
-    assert killpg == [(0, signal.SIGTSTP)]
-    assert kill == []
+    assert calls == [
+        "suspend_application_mode",
+        ("killpg", (0, signal.SIGSTOP)),
+        "resume_application_mode",
+    ]
 
 
 @pytest.fixture

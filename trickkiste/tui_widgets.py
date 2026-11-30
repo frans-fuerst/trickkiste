@@ -773,18 +773,20 @@ class FramedApp(App[None]):
     ]
 
     def action_suspend_process(self) -> None:
-        """Ctrl-Z: stops the whole process group like a cooked terminal
-        would - Textual's `os.kill` stops Python only and freezes the
-        terminal when `uv run`/`uvx` is the parent. A no-op where the
-        driver can't suspend (Windows, web, headless), as in Textual.
+        """Ctrl-Z: restores the terminal, then stops the whole process group
+        - Textual's `os.kill` stops Python only and freezes the terminal when
+        `uv run`/`uvx` is the parent. SIGSTOP, not SIGTSTP: uv would stop at
+        once and Python, still restoring the terminal, get SIGTTOU and never
+        come back with `fg`. A no-op where the driver can't suspend
+        (Windows, web, headless), as in Textual.
         """
         if (
             sys.platform != "win32"
             and self._driver is not None
             and self._driver.can_suspend
         ):
-            self._suspend_signal()  # private, Textual's own suspend uses it
-            os.killpg(0, signal.SIGTSTP)
+            with self.suspend():
+                os.killpg(0, signal.SIGSTOP)
 
     @on(events.Mount)
     def _frame_mounted(self) -> None:

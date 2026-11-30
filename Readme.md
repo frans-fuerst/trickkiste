@@ -77,7 +77,7 @@ description (some even have a doctest!):
   button, opens `FeedbackScreen` with its `FEEDBACK_WAYS` and copies a
   right-clicked link (`HEADER_CSS`, `FEEDBACK_CSS`);
   Ctrl-Z suspends it, also under `uv run` / `uvx` (the whole process group
-  gets SIGTSTP, `fg` resumes it)
+  gets SIGSTOP after the terminal is restored, `fg` resumes it)
 * `package_version`: `v<version>` when installed, else `local checkout`
 
 ### std_suppress
